@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="mobile-web-app-capable" content="yes">
+<title>ریرا</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#101522;color:#f4f6ff;font-family:Tahoma,sans-serif;height:100vh;height:100dvh;display:flex;flex-direction:column}
+header{display:flex;justify-content:space-between;align-items:center;padding:10px 12px;background:#171f30;border-bottom:1px solid #30394d;color:#8daaff;font-size:20px;font-weight:bold}
+header small{display:block;font-size:10px;color:#aab4c8}
+.bar{display:flex;gap:6px;flex-wrap:wrap;padding:8px;background:#171f30}
+button,select,input,textarea{font:inherit}
+button{border:0;border-radius:10px;padding:8px 11px;background:#617ff0;color:#fff;font-size:13px}
+.gray{background:#303b53}
+select,input,textarea{background:#222d40;color:#fff;border:1px solid #3b4963;border-radius:10px;padding:9px;min-width:0}
+select{flex:1}
+#set{flex-direction:column}
+[hidden]{display:none!important}
+#box{flex:1;overflow-y:auto;padding:12px;min-height:120px}
+.msg{padding:12px;margin:10px 0;border-radius:14px;line-height:1.9;overflow-wrap:anywhere;background:#202c40}
+.user{background:#344b82}
+.msg img{max-width:100%;border-radius:10px}
+pre{direction:ltr;text-align:left;overflow-x:auto;background:#0d1220;padding:10px;border-radius:10px}
+table{border-collapse:collapse;display:block;overflow-x:auto}
+td{border:1px solid #56658a;padding:4px 8px}
+#modal,#lock{position:fixed;inset:0;background:#101522;display:flex;flex-direction:column;padding:12px;gap:10px;z-index:9}
+#lock{justify-content:center}
+#frame{flex:1;background:#fff;border:0}
+#print{display:none}
+@media print{body{display:block;height:auto;background:#fff;color:#000}body>*{display:none!important}body>#print{display:block!important}}
+</style>
+</head>
+<body>
+<header>
+<div>ریرا | Rira AI<small>دستیار هوشمند فارسی · ساخته مرتضی نوری</small></div>
+<button class="gray" id="gear">⚙ تنظیمات</button>
+</header>
+<div class="bar">
+<select id="model">
+<option value="openrouter/free">مدل رایگان</option>
+<option value="openrouter/auto">انتخاب خودکار (پولی)</option>
+<option value="google/gemini-2.5-flash">Gemini (پولی)</option>
+<option value="openai/gpt-4o-mini">GPT mini (پولی)</option>
+<option value="deepseek/deepseek-chat">DeepSeek (پولی)</option>
+</select>
+<select id="mode">
+<option value="">🤖 دستیار عمومی</option>
+<option value="مثل معلم صبور مرحله‌به‌مرحله آموزش بده.">🎓 آموزش</option>
+<option value="مسئله را مرحله‌به‌مرحله حل کن.">➗ ریاضی</option>
+<option value="برنامه‌نویس ارشد باش و کد کامل بده.">💻 برنامه‌نویسی</option>
+<option value="داده را تحلیل کن و جدول و نمودار بده.">📊 تحلیل داده</option>
+<option value="سناریو و ایده ویدئو بنویس.">🎬 ویدئو</option>
+</select>
+<button class="gray" id="new">گفتگوی جدید</button>
+</div>
+<div class="bar" id="set" hidden>
+<input id="key" type="password" dir="ltr" placeholder="کلید OpenRouter">
+<textarea id="mem" rows="2" placeholder="حافظه: چیزهایی که ریرا یادش بماند"></textarea>
+<label><input type="checkbox" id="auto"> خواندن خودکار پاسخ</label>
+<input id="npin" type="password" placeholder="رمز جدید (اختیاری)">
+<button id="save">ذخیره</button>
+</div>
+<div id="box"></div>
+<small id="info"></small>
+<div class="bar" id="quick"></div>
+<div class="bar">
+<textarea id="t" rows="2" style="width:100%" placeholder="پیامت را بنویس…"></textarea>
+<button id="send">ارسال پیام</button>
+<button class="gray" id="attach">📎 فایل و عکس</button>
+<button class="gray" id="mic">🎤 صحبت</button>
+<button class="gray" id="read">🔊 خواندن</button>
+<button class="gray" id="pic">🎨 تصویر</button>
+<button class="gray" id="stop">توقف</button>
+<input type="file" id="file" hidden accept="image/*,.txt,.md,.csv,.json,.html,.js,.py,.css">
+</div>
+<div id="modal" hidden><button id="close">✕ بستن</button><iframe id="frame" sandbox="allow-scripts"></iframe></div>
+<div id="lock" hidden><input id="pin" type="password" placeholder="رمز"><button id="enter">ورود</button><button class="gray" id="forgot">فراموشی رمز</button></div>
+<div id="print"></div>
+<script>
+const $=id=>document.getElementById(id);
+const get=k=>{try{return localStorage.getItem(k)||''}catch(e){return ''}};
+const set=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+let chat=[],img='',doc='',ctl=null,last='',key=get('rira_key');
+try{chat=JSON.parse(get('rira_history'))||[]}catch(e){}
+const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+const info=t=>$('info').textContent=t;
+function chart(src){
+  try{
+    const c=JSON.parse(src),v=c.values.map(Number),m=Math.max(...v,1);
+    return '<b>'+esc(c.title||'')+'</b>'+v.map((n,i)=>'<div>'+esc(c.labels[i])+': '+n+'<div style="height:12px;background:#617ff0;width:'+Math.max(0,n/m*100)+'%"></div></div>').join('');
+  }catch(e){return '<pre>'+esc(src)+'</pre>'}
+}
+function format(t){
+  return t.split('```').map((p,i)=>{
+    if(i%2){
+      const body=p.replace(/^\w*\n/,'');
+      return p.startsWith('chart')?chart(body):'<pre>'+esc(body)+'</pre>';
+    }
+    return esc(p)
+      .replace(/\*\*(.+?)\*\*/g,'<b>$1</b>')
+      .replace(/((?:^\|.*\|[ \t]*\n?)+)/gm,tb=>'<table>'+tb.trim().split('\n').filter(r=>!/^[\s|:-]+$/.test(r)).map(r=>'<tr>'+r.trim().slice(1,-1).split('|').map(c=>'<td>'+c+'</td>').join('')+'</tr>').join('')+'</table>')
+      .replace(/\n/g,'<br>');
+  }).join('');
+}
+function speak(t){
+  if(!window.speechSynthesis){info('خواندن صدا در این مرورگر کار نمی‌کند');return}
+  speechSynthesis.cancel();
+  const u=new SpeechSynthesisUtterance(t.replace(/```[\s\S]*?```/g,'').replace(/[*#|`]/g,''));
+  u.lang='fa-IR';speechSynthesis.speak(u);
+}
+function btn(el,name,fn){
+  const b=document.createElement('button');
+  b.className='gray';b.textContent=name;b.onclick=fn;el.append(b,' ');
+}
+function save(name,data,type){
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([data],{type}));
+  a.download=name;a.click();
+}
+function tools(el,text){
+  last=text;
+  const row=document.createElement('div');
+  btn(row,'📋 کپی',()=>navigator.clipboard.writeText(text).then(()=>info('کپی شد')));
+  btn(row,'🔊',()=>speak(text));
+  btn(row,'Word',()=>save('rira.doc','<html dir="rtl"><meta charset="utf-8">'+format(text),'application/msword'));
+  btn(row,'Excel',()=>{
+    const rows=text.split('\n').map(r=>r.trim()).filter(r=>r.startsWith('|')&&!/^[\s|:-]+$/.test(r));
+    if(!rows.length){info('جدولی در این پاسخ نیست');return}
+    save('rira.csv','\ufeff'+rows.map(r=>r.slice(1,-1).split('|').map(c=>'"'+c.trim().replace(/"/g,'""')+'"').join(',')).join('\r\n'),'text/csv');
+  });
+  btn(row,'PDF',()=>{$('print').innerHTML=format(text);window.print()});
+  const code=text.match(/```(?:html|svg)\n([\s\S]*?)```/);
+  if(code)btn(row,'▶ اجرا',()=>{$('frame').srcdoc=code[1];$('modal').hidden=false});
+  el.append(row);
+}
+function add(role,text){
+  const d=document.createElement('div');
+  d.className='msg '+role;d.innerHTML=format(text);
+  $('box').append(d);$('box').scrollTop=$('box').scrollHeight;
+  return d;
+}
+function welcome(){add('assistant','سلام! من ریرا هستم 👋 چه کاری برایت انجام بدهم؟')}
+if(chat.length)chat.forEach(m=>{const d=add(m.role,m.content);if(m.role==='assistant')tools(d,m.content)});else welcome();
+[['🎮 ساخت بازی','یک بازی ساده مار برای موبایل در یک فایل HTML بساز'],['🖼 لوگو','یک لوگوی مدرن کافه با SVG طراحی کن'],['📊 نمودار','یک نمودار از فروش ماهانه نمونه بکش'],['📋 جدول','یک جدول برنامه هفتگی مطالعه بساز']]
+.forEach(([n,p])=>btn($('quick'),n,()=>{$('t').value=p;$('t').focus()}));
+$('mem').value=get('rira_mem');
+$('auto').checked=get('rira_auto')==='1';
+$('set').hidden=!!key;
+if(get('rira_pin'))$('lock').hidden=false;
+$('gear').onclick=()=>$('set').hidden=!$('set').hidden;
+$('save').onclick=()=>{
+  if($('key').value.trim()){key=$('key').value.trim();set('rira_key',key)}
+  if($('npin').value)set('rira_pin',$('npin').value);
+  $('key').value='';$('npin').value='';
+  set('rira_mem',$('mem').value);set('rira_auto',$('auto').checked?'1':'0');
+  $('set').hidden=true;info('ذخیره شد');
+};
+$('enter').onclick=()=>{
+  if($('pin').value===get('rira_pin'))$('lock').hidden=true;else $('pin').placeholder='رمز اشتباه است';
+  $('pin').value='';
+};
+$('forgot').onclick=()=>{
+  if(!confirm('کلید، حافظه و گفتگوها پاک شود؟'))return;
+  ['rira_pin','rira_key','rira_mem','rira_history','rira_auto'].forEach(k=>localStorage.removeItem(k));
+  location.reload();
+};
+$('new').onclick=()=>{
+  if(ctl)ctl.abort();
+  chat=[];last='';set('rira_history','[]');$('box').innerHTML='';welcome();
+};
+$('close').onclick=()=>{$('modal').hidden=true;$('frame').srcdoc=''};
+$('stop').onclick=()=>{if(ctl)ctl.abort();if(window.speechSynthesis)speechSynthesis.cancel()};
+$('read').onclick=()=>{if(last)speak(last)};
+$('attach').onclick=()=>$('file').click();
+$('file').onchange=()=>{
+  const f=$('file').files[0];
+  $('file').value='';
+  if(!f)return;
+  img='';doc='';
+  const r=new FileReader(),isImg=f.type.startsWith('image/');
+  r.onload=()=>{if(isImg)img=r.result;else doc=r.result.slice(0,10000);info('آماده است: '+f.name)};
+  if(isImg)r.readAsDataURL(f);else r.readAsText(f);
+};
+$('mic').onclick=()=>{
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR){info('میکروفون اینجا کار نمی‌کند');return}
+  const r=new SR();
+  r.lang='fa-IR';
+  r.onresult=e=>{$('t').value=e.results[0][0].transcript;send()};
+  r.onerror=()=>info('صدا دریافت نشد');
+  info('حرف بزن…');r.start();
+};
+$('pic').onclick=()=>{
+  const q=$('t').value.trim();
+  if(!q){info('اول بنویس چه عکسی می‌خواهی (انگلیسی بهتر است)');return}
+  const d=add('assistant','در حال ساخت عکس…'),i=new Image();
+  i.onload=()=>{d.textContent='';d.append(i)};
+  i.onerror=()=>d.textContent='ساخت عکس نشد';
+  i.src='https://image.pollinations.ai/prompt/'+encodeURIComponent(q);
+  $('t').value='';
+};
+async function send(){
+  let q=$('t').value.trim();
+  if(ctl||(!q&&!img&&!doc))return;
+  if(!key){$('set').hidden=false;info('اول کلید را ذخیره کن');return}
+  q=q||'این را بررسی کن';
+  const text=doc?q+'\n\nمتن فایل:\n'+doc:q;
+  const content=img?[{type:'text',text},{type:'image_url',image_url:{url:img}}]:text;
+  const list=chat;
+  add('user',q);
+  const d=add('assistant','در حال فکر کردن…');
+  $('t').value='';img='';doc='';info('');
+  ctl=new AbortController();
+  try{
+    const system='تو ریرا هستی، دستیار فارسی ساخته مرتضی نوری. مؤدب و دقیق باش و اگر نمی‌دانی بگو. برای نمودار بلوک ```chart با JSON شامل title و labels و values بده. برای سایت و بازی یک فایل کامل داخل ```html و برای لوگو ```svg بده. '+$('mode').value+' '+$('mem').value;
+    const r=await fetch('https://openrouter.ai/api/v1/chat/completions',{
+      method:'POST',signal:ctl.signal,
+      headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},
+      body:JSON.stringify({model:$('model').value,messages:[{role:'system',content:system},...list.slice(-20),{role:'user',content}]})
+    });
+    const j=await r.json();
+    const a=j.choices?.[0]?.message?.content;
+    if(!a)throw new Error(j.error?.message||'جوابی نیامد');
+    d.innerHTML=format(a);tools(d,a);
+    if(list===chat){list.push({role:'user',content:text},{role:'assistant',content:a});set('rira_history',JSON.stringify(list.slice(-40)))}
+    if($('auto').checked)speak(a);
+  }catch(e){d.textContent=e.name==='AbortError'?'متوقف شد':'خطا: '+e.message}
+  ctl=null;
+}
+$('send').onclick=send;
+</script>
+</body>
+  </html>
