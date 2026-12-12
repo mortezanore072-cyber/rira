@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ریرا AI</title>
+<style>
+body{background:#0b1020;color:#fff;font-family:Tahoma,sans-serif;margin:0;padding:16px 16px 140px}
+h2{color:#45d8e8}
+.m{padding:12px;border-radius:14px;margin:10px 0;white-space:pre-wrap;line-height:1.9;background:#121a30}
+.u{background:#28234f}
+.bar{position:fixed;bottom:0;left:0;right:0;display:flex;gap:8px;padding:12px;background:#0b1020}
+input{flex:1;min-width:0;padding:14px;border-radius:12px;border:1px solid #39466a;background:#111a30;color:#fff;font:inherit}
+button{padding:12px 16px;border:0;border-radius:12px;background:#8b7cff;font:inherit}
+</style>
+<h2>ریرا AI</h2>
+<button id="k">وارد کردن کلید</button>
+<div id="c"></div>
+<div class="bar"><input id="t" placeholder="پیامت را بنویس"><button id="s">ارسال</button></div>
+<script>
+const $=id=>document.getElementById(id);
+let h=[];
+$('k').onclick=()=>{
+  const v=prompt('کلید OpenRouter را وارد کن');
+  if(v){localStorage.setItem('rira_key',v.trim());alert('ذخیره شد');}
+};
+function add(cls,text){
+  const d=document.createElement('div');
+  d.className='m '+cls;d.textContent=text;
+  $('c').append(d);d.scrollIntoView();
+  return d;
+}
+$('s').onclick=async()=>{
+  const q=$('t').value.trim(),key=localStorage.getItem('rira_key');
+  if(!q)return;
+  if(!key){alert('اول کلید را وارد کن');return;}
+  $('t').value='';$('s').disabled=true;
+  add('u',q);
+  const p=add('','در حال فکر کردن…');
+  h.push({role:'user',content:q});
+  try{
+    const r=await fetch('https://openrouter.ai/api/v1/chat/completions',{
+      method:'POST',
+      headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},
+      body:JSON.stringify({model:'openrouter/free',messages:[{role:'system',content:'تو ریرا هستی، دست
