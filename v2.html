@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ریرا AI</title>
+<body style="background:#0b1020;color:#fff;font-family:Tahoma;padding:16px">
+<h2>ریرا AI - نسخهٔ ۲</h2>
+<p>کلید:</p>
+<input id="key" type="password" dir="ltr" style="width:100%;padding:14px;box-sizing:border-box">
+<p>پیام:</p>
+<input id="t" style="width:100%;padding:14px;box-sizing:border-box">
+<p><button id="s" style="width:100%;padding:16px">ارسال</button></p>
+<div id="c" style="white-space:pre-wrap;line-height:2"></div>
+<script>
+const $=id=>document.getElementById(id);
+try{$('key').value=localStorage.getItem('rira_key')||''}catch(e){}
+$('s').onclick=async()=>{
+  const key=$('key').value.trim(),q=$('t').value.trim();
+  if(!key){$('c').textContent='اول کلید را در کادر بالا بچسبان';return;}
+  if(!q){$('c').textContent='پیامت را بنویس';return;}
+  try{localStorage.setItem('rira_key',key)}catch(e){}
+  $('c').textContent='در حال فکر کردن…';
+  try{
+    const r=await fetch('https://openrouter.ai/api/v1/chat/completions',{
+      method:'POST',
+      headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},
+      body:JSON.stringify({model:'openrouter/free',messages:[{role:'system',content:'تو ریرا هستی، دستیار فارسی ساخته مرتضی نوری.'},{role:'user',content:q}]})
+    });
+    const j=await r.json();
+    $('c').textContent=j.choices?.[0]?.message?.content||'خطا: '+(j.error?.message||'جوابی نیامد');
+  }catch(e){$('c').textContent='خطا: '+e.message;}
+};
+</script>
+</body>
+  </html>
